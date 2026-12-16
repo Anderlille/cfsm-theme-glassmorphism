@@ -1,0 +1,65 @@
+name: Build CFSM theme
+
+# Builds the theme and publishes the CF-Server-Monitor build artifact
+# (only index.html + assets/) to the `theme-dist` branch.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: theme-dist
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Type check (informational)
+        run: bun run type-check
+        continue-on-error: true
+
+      - name: Build
+        run: bun run build-only
+
+      - name: Verify CFSM theme layout
+        run: |
+          test -f dist/index.html
+          test -d dist/assets
+          extra=$(ls -A dist | grep -v -x -e index.html -e assets || true)
+          if [ -n "$extra" ]; then echo "Unexpected files in dist: $extra"; exit 1; fi
+          du -sh dist
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cfsm-theme-glassmorphism
+          path: dist
+
+      - name: Publish to theme-dist branch
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist
+          git init -q -b theme-dist
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html assets
+          git commit -q -m "build: ${GITHUB_SHA::7}"
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" theme-dist
+          echo "### Theme URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://github.com/${GITHUB_REPOSITORY}/tree/$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
