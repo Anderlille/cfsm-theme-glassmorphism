@@ -4,6 +4,7 @@ import { useNodePingStats } from '@/composables/useNodePingStats'
 import { PING_SUMMARY_MAX_COUNT } from '@/constants/load'
 import { t } from '@/i18n'
 import { useAppStore } from '@/stores/app'
+import { getCachedConfig } from '@/utils/cfsm'
 import { formatDateTime } from '@/utils/helper'
 
 export type NodePingMetric = 'latency' | 'loss'
@@ -62,11 +63,15 @@ export function useNodePingDisplay(
     return appStore.publicSettings?.ping_record_preserve_time !== 0
   })
 
+  // CF-Server-Monitor attaches a latency window (default 2 h, ~20 points) to /api/servers.
+  // Show the whole window so the 20 bars line up with its ~6 min sampling.
   const pingStatsHours = computed(() => {
+    const windowHours = Number(getCachedConfig()?.latency_window?.hours)
+    const hours = Number.isFinite(windowHours) && windowHours > 0 ? Math.min(windowHours, 2) : 2
     const preserveTime = appStore.publicSettings?.ping_record_preserve_time
     if (typeof preserveTime === 'number' && preserveTime > 0)
-      return Math.min(preserveTime, 1)
-    return 1
+      return Math.min(preserveTime, hours)
+    return hours
   })
 
   const pingStats = useNodePingStats(uuid, {

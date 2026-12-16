@@ -459,6 +459,22 @@ function resolveAdaptiveBucketCount(
   return Math.max(HISTORY_BUCKET_COUNT, Math.min(maxBuckets, maxSafeBuckets))
 }
 
+function maxBucketsForGap(timestamps: number[], windowDurationMs: number): number {
+  if (timestamps.length < 2)
+    return Number.POSITIVE_INFINITY
+  const gaps: number[] = []
+  for (let i = 1; i < timestamps.length; i++) {
+    const gap = timestamps[i]! - timestamps[i - 1]!
+    if (gap > 0)
+      gaps.push(gap)
+  }
+  if (!gaps.length)
+    return Number.POSITIVE_INFINITY
+  gaps.sort((a, b) => a - b)
+  const medianGap = gaps[Math.floor(gaps.length / 2)]!
+  return Math.max(1, Math.floor(windowDurationMs / Math.max(medianGap * 1.05, 1)))
+}
+
 function buildPingHistory(
   records: PingRecord[],
   metricLossPoints?: MetricLossPoint[],
@@ -495,9 +511,13 @@ function buildPingHistory(
   const sampleTimestamps = sortedRecords.length
     ? sortedRecords.map(record => record.timestamp)
     : sortedMetricLossPoints.map(point => point.timestamp)
+  // Several probe targets share one timestamp, so count distinct sample times, and never
+  // make a bucket narrower than the typical sampling gap (CFSM latency windows are ~6 min
+  // apart): otherwise every other bar is empty and the strip looks "on, off, on, off".
+  const windowTimestamps = [...new Set(sampleTimestamps.filter(ts => ts >= windowStart))]
   const bucketCount = requestedBuckets > HISTORY_BUCKET_COUNT
     ? resolveAdaptiveBucketCount(sampleTimestamps, windowDurationMs, requestedBuckets)
-    : Math.min(requestedBuckets, Math.max(sortedRecords.length, sortedMetricLossPoints.length))
+    : Math.min(requestedBuckets, Math.max(1, Math.min(windowTimestamps.length, maxBucketsForGap(windowTimestamps, windowDurationMs))))
   const bucketSize = Math.max(1, (windowEnd - windowStart) / bucketCount)
 
   const history: NodePingHistoryPoint[] = []
