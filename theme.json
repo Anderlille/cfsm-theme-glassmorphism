@@ -1,0 +1,13 @@
+{
+  "name": {
+    "zh-CN": "Glassmorphism 毛玻璃主题（CF 探针版）",
+    "en": "Glassmorphism for CF-Server-Monitor"
+  },
+  "version": "3.5.0-cfsm.1",
+  "upstream": {
+    "name": "komari-theme-Glassmorphism",
+    "version": "3.5.0",
+    "url": "https://github.com/sanrokamlan-prog/komari-theme-Glassmorphism",
+    "author": "sanrokamlan"
+  }
+}
